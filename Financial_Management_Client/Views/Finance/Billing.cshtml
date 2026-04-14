@@ -1,0 +1,652 @@
+﻿@model Financial_Management_Server.DTOs.Finances.BillingDto
+@using System.Text.RegularExpressions
+@{
+    ViewData["Title"] = "Billing";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var spendingWallets = Model.Wallets.Where(w => w.WalletType == "Spendable");
+    var savingWallets = Model.Wallets.Where(w => w.WalletType == "Savings");
+}
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0" />
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="~/css/billing.css" rel="stylesheet" asp-append-version="true" />
+<link href="~/css/site.css" rel="stylesheet" asp-append-version="true" />
+<div class="container-fluid">
+    <div class="col-12">
+        <h3 class="font-weight-bolder mb-4">Ví chi tiêu - tiết kiệm</h3>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="row">
+                <div class="col-xl-6 mb-xl-0 mb-4">
+                    <div class="card credit-card-custom">
+                        <div class="card-body p-3">
+                            <div class="d-flex justify-content-between">
+                                <i class="fas fa-wifi text-white"></i>
+                            </div>
+                            <h4 class="text-white mt-4 mb-5 pb-2">
+                                @((Model.WalletDefault?.Balance ?? 0).ToString("N0"))
+                                <small>VNĐ</small>
+                            </h4>
+                            <div class="d-flex justify-content-between">
+                                <div class="card-holder-info">
+                                    <p class="text-white text-xs opacity-8 mb-0">Card Holder</p>
+                                    <h6 class="text-white mb-0">@(Model.WalletDefault?.CardHolderName?.ToUpper() ?? "N/A")</h6>
+                                </div>
+                                <div class="card-expiry-info">
+                                    <p class="text-white text-xs opacity-8 mb-0">@Model.WalletDefault?.WalletType</p>
+                                </div>
+                                @if (!string.IsNullOrEmpty(Model.WalletDefault?.BankLogo))
+                                {
+                                    <img src="@Model.WalletDefault.BankLogo" width="45" class="ms-auto" style="filter: brightness(0) invert(1);">
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card h-100">
+                        <div class="card-header pb-0 p-3">
+                            <div class="row">
+                                <div class="col-8 d-flex align-items-center">
+                                    <h6 class="mb-0 font-weight-bold">Ví tiết kiệm</h6>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body p-3" style="max-height: 190px; overflow-y: auto; overflow-x: hidden;">
+                            <div class="row mx-0">
+                                @foreach (var item in savingWallets)
+                                {
+                                    <div class="col-12 mb-3">
+                                        <div class="card card-body border @(item.IsDefault ? "border-primary" : "card-plain") border-radius-lg d-flex align-items-center flex-row shadow-sm-hover"
+                                             style="cursor: pointer; position: relative; transition: all 0.3s;"
+                                             onclick="transferFunds(this)"
+                                             data-id="@item.WalletId"
+                                             data-name="@item.WalletName"
+                                             data-balance="@item.Balance"
+                                             data-logo="@item.BankLogo">
+
+                                            <img class="me-3" src="@item.BankLogo" alt="logo" style="width: 80px; height: auto;">
+
+                                            <div class="d-flex flex-column">
+                                                <h6 class="mb-0 text-sm font-weight-bold">@item.WalletName</h6>
+                                                <span class="text-xs">
+                                                    @(string.IsNullOrEmpty(item.CardNumber)
+                                                        ? "Tiền mặt"
+                                                        : "**** **** **** " + item.CardNumber.Substring(Math.Max(0, item.CardNumber.Length - 4)))
+                                                </span>
+                                            </div>
+
+                                            <button type="button"
+                                                    class="btn btn-link ms-auto mb-0 p-2"
+                                                    onclick="event.stopPropagation(); DeleteWallet(@item.WalletId)">
+                                                <i class="fas fa-trash text-danger text-sm"
+                                                   data-bs-toggle="tooltip"
+                                                   title="Xóa ví"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header pb-0 p-3">
+                    <div class="row">
+                        <div class="col-8 d-flex align-items-center">
+                            <h6 class="mb-0 font-weight-bold">Ví chi tiêu</h6>
+                        </div>
+                        <div class="col-4 text-end">
+                            <a class="btn btn-sm bg-gradient-dark mb-0 px-2"
+                               href="javascript:;"
+                               data-bs-toggle="modal"
+                               data-bs-target="#modalAddWallet">
+                                <i class="fas fa-plus"></i> THÊM MỚI
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-3" style="max-height: 190px; overflow-y: auto; overflow-x: hidden;">
+                    <div class="row mx-0">
+                        @foreach (var item in spendingWallets)
+                        {
+                            <div class="col-12 mb-3">
+                                <div class="card card-body border @(item.IsDefault ? "border-primary" : "card-plain") border-radius-lg d-flex align-items-center flex-row shadow-sm-hover"
+                                     style="cursor: pointer; position: relative; transition: all 0.3s;"
+                                     onclick="SetDefaultWallet(@item.WalletId)">
+
+                                    @if (item.IsDefault)
+                                    {
+                                        <span class="badge badge-sm bg-gradient-success" style="position: absolute; top: -10px; right: 10px;">Đang dùng</span>
+                                    }
+
+                                    <img class="me-3" src="@item.BankLogo" alt="logo" style="width: 80px; height: auto;">
+
+                                    <div class="d-flex flex-column">
+                                        <h6 class="mb-0 text-sm font-weight-bold">@item.WalletName</h6>
+                                        <span class="text-xs">
+                                            @(string.IsNullOrEmpty(item.CardNumber)
+                                                ? "Tiền mặt"
+                                                : "**** **** **** " + item.CardNumber.Substring(Math.Max(0, item.CardNumber.Length - 4)))
+                                        </span>
+                                    </div>
+
+                                    <button type="button"
+                                            class="btn btn-link ms-auto mb-0 p-2"
+                                            onclick="event.stopPropagation(); DeleteWallet(@item.WalletId)">
+                                        <i class="fas fa-trash text-danger text-sm"
+                                           data-bs-toggle="tooltip"
+                                           title="Xóa ví"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header p-3 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0 font-weight-bold">Lịch sử thu chi</h4>
+                    <div class="col-12 col-md-8 d-flex align-items-center justify-content-end">
+                    <div class="d-flex align-items-center gap-2">
+
+                        <form asp-action="BillingRequest" method="post" id="filterForm" class="d-flex align-items-center gap-2">
+
+                            <div class="search-input-wrapper">
+                                <i class="material-symbols-rounded">search</i>
+                                <input type="text"
+                                       name="search"
+                                       id="searchInput"
+                                       placeholder="Tìm hóa đơn..."
+                                       value="@ViewBag.CurrentFilter?.search"
+                                       class="font-weight-bold" />
+                            </div>
+
+                            <div class="dropdown">
+                                <button class="btn btn-outline-secondary dropdown-toggle d-flex align-items-center mb-0 btn-filter-billing"
+                                        type="button"
+                                        id="filterMenuButton"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-auto-close="outside"
+                                        aria-expanded="false">
+                                    <i class="material-symbols-rounded me-2">tune</i>
+                                    Bộ lọc
+                                </button>
+
+                                <div class="dropdown-menu p-3 shadow-lg border-radius-xl" aria-labelledby="filterMenuButton" style="min-width: 280px;">
+                                    <div class="mb-3">
+                                        <label class="form-label font-weight-bolder text-xxs text-uppercase text-secondary">Danh mục</label>
+                                        <select name="categoryId" class="form-select form-select-sm font-weight-bold">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in Model.Categories)
+                                            {
+                                                <option value="@item.CategoryId"
+                                                        selected="@(ViewBag.CurrentFilter?.categoryId == item.CategoryId ? "selected" : null)">
+                                                    @item.CategoryName
+                                                </option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label font-weight-bolder text-xxs text-uppercase text-secondary">Thời gian</label>
+                                        <select name="timeRange" class="form-select form-select-sm font-weight-bold">
+                                            @{
+                                                var currentRange = ViewBag.CurrentFilter?.timeRange;
+                                            }
+                                            <option value="all" selected="@(currentRange == "all" ? "selected" : null)">Tất cả thời gian</option>
+                                            <option value="today" selected="@(currentRange == "today" ? "selected" : null)">Hôm nay</option>
+                                            <option value="week" selected="@(currentRange == "week" ? "selected" : null)">7 ngày qua</option>
+                                            <option value="month" selected="@(currentRange == "month" ? "selected" : null)">Tháng này</option>
+                                        </select>
+                                    </div>
+
+                                    <hr class="horizontal dark">
+
+                                    <div class="d-grid gap-2">
+                                        <button type="submit" class="btn bg-gradient-primary btn-sm mb-0 font-weight-bold">Áp dụng bộ lọc</button>
+                                        <a href="@Url.Action("Billing")" class="btn btn-link text-secondary btn-sm mb-0 font-weight-bold">Xóa tất cả</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                            <button type="button" class="btn bg-gradient-dark btn-sm mb-0 d-flex align-items-center" data-bs-toggle="modal" data-bs-target="#modalChoice">
+                                <i class="material-symbols-rounded me-2">add_circle</i>
+                                Thêm mới
+                            </button>
+                    </div>
+                </div>
+                </div>
+                <div class="card-body px-0 pt-0 pb-2">
+                    <div class="table-responsive p-0">
+                        <table class="table align-items-center mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="text-uppercase text-dark text-sm font-weight-bolder opacity-9 ps-4">Mã hóa đơn</th>
+                                    <th class="text-uppercase text-dark text-sm font-weight-bolder opacity-9 ps-3">Danh mục</th>
+                                    <th class="text-uppercase text-dark text-sm font-weight-bolder opacity-9 ps-3">Mô tả</th>
+                                    <th class="text-uppercase text-dark text-sm font-weight-bolder opacity-9 ps-3">Số tiền</th>
+                                    <th class="text-uppercase text-dark text-sm font-weight-bolder opacity-9 ps-3">Thời gian</th>
+                                    <th class="text-secondary opacity-7"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Transactions.Items != null && Model.Transactions.Items.Any())
+                                {
+                                    @foreach (var item in Model.Transactions.Items)
+                                    {
+                                        <tr class="table-row-hover">
+                                            <td class="ps-4">
+                                                <p class="text-sm font-weight-bold mb-0 text-dark">#TR-@item.TransactionId</p>
+                                            </td>
+                                            <td class="ps-3">
+                                                <span class="badge badge-sm bg-gradient-secondary">@item.CategoryName</span>
+                                            </td>
+                                            <td class="ps-3">
+                                                <p class="text-sm mb-0">@(string.IsNullOrEmpty(item.Note) ? "Không có mô tả" : item.Note)</p>
+                                            </td>
+                                            <td class="ps-3">
+                                                <span class="text-sm font-weight-bold @(item.Amount < 0 ? "text-danger" : "text-success")">
+                                                    @item.Amount.ToString("N0") VNĐ
+                                                </span>
+                                            </td>
+                                            <td class="ps-3">
+                                                <span class="text-secondary text-sm font-weight-bold">
+                                                    @item.TransactionDate.ToString("dd/MM/yyyy")
+                                                </span>
+                                            </td>
+                                            <td class="align-middle text-center px-4">
+                                                <button type="button"
+                                                        class="btn btn-link text-danger text-sm font-weight-bold mb-0 p-0"
+                                                        onclick="DeleteTransaction(@item.TransactionId)">
+                                                    <i class="fas fa-trash text-lg me-1"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center py-4">
+                                            <p class="text-sm">Không có dữ liệu giao dịch nào.</p>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    @if (Model.Transactions != null && Model.Transactions.TotalPages > 0)
+    {
+        <div class="d-flex justify-content-end align-items-center mt-4 px-3">
+            <nav aria-label="Goal pagination">
+                <ul class="pagination pagination-primary pagination-sm mb-0">
+                    <li class="page-item @(Model.Transactions.Page <= 1 ? "disabled" : "")">
+                        <a class="page-link" style="width: 40px; height: 40px;" href="javascript:;" onclick="changePage(@(Model.Transactions.Page - 1))">
+                            <span class="material-symbols-rounded">chevron_left</span>
+                        </a>
+                    </li>
+
+                    @{
+                        int maxVisiblePages = 3;
+                        int startPage = Math.Max(1, Model.Transactions.Page - 1);
+                        int endPage = Math.Min(Model.Transactions.TotalPages, startPage + maxVisiblePages - 1);
+                        if (endPage - startPage < maxVisiblePages - 1)
+                            startPage = Math.Max(1, endPage - maxVisiblePages + 1);
+                    }
+
+                    @if (startPage > 1)
+                    {
+                        <li class="page-item"><a class="page-link" style="width: 40px; height: 40px;" href="javascript:;" onclick="changePage(1)">1</a></li>
+                        @if (startPage > 2)
+                        {
+                            <li class="page-item disabled"><span class="page-link" style="width: 40px; height: 40px;">...</span></li>
+                        }
+                    }
+
+                    @for (int i = 1; i <= Model.Transactions.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Transactions.Page ? "active" : "")">
+                            <a class="page-link rounded-circle d-flex align-items-center justify-content-center border"
+                               style="width: 40px; height: 40px; @(i == Model.Transactions.Page ? "background-color: #e91e63; border-color: #e91e63; color: white;" : "color: #7b809a;")"
+                               href="javascript:;" onclick="changePage(@i)">
+                                @i
+                            </a>
+                        </li>
+                    }
+
+                    @if (endPage < Model.Transactions.TotalPages)
+                    {
+                        @if (endPage < Model.Transactions.TotalPages - 1)
+                        {
+                            <li class="page-item disabled"><span class="page-link" style="width: 40px; height: 40px;">...</span></li>
+                        }
+                        <li class="page-item"><a class="page-link" style="width: 40px; height: 40px" href="javascript:;" onclick="changePage(@Model.Transactions.TotalPages)">@Model.Transactions.TotalPages</a></li>
+                    }
+
+                    <li class="page-item @(Model.Transactions.Page >= Model.Transactions.TotalPages ? "disabled" : "")">
+                        <a class="page-link" style="width: 40px; height: 40px;" href="javascript:;" onclick="changePage(@(Model.Transactions.Page + 1))">
+                            <span class="material-symbols-rounded">chevron_right</span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    }
+</div>
+<div class="modal fade" id="modalChoice" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0">
+                <button type="button" class="btn-close text-dark" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center pt-0">
+                <h5 class="mb-4">Bạn muốn thêm gì?</h5>
+                <div class="d-grid gap-3">
+                    <button class="btn btn-outline-success" data-bs-target="#modalIncome" data-bs-toggle="modal">
+                        <i class="material-symbols-rounded d-block mb-2">trending_up</i>
+                        Khoản Thu
+                    </button>
+                    <button class="btn btn-outline-danger" data-bs-target="#modalExpense" data-bs-toggle="modal">
+                        <i class="material-symbols-rounded d-block mb-2">trending_down</i>
+                        Khoản Chi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalIncome" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-radius-xl shadow-lg border-0">
+            <div class="modal-header bg-gradient-success p-3">
+                <div class="d-flex align-items-center">
+                    <div class="icon-shape-sm shadow-sm me-3">
+                        <i class="material-symbols-rounded text-success text-gradient">payments</i>
+                    </div>
+                    <h6 class="modal-title text-white font-weight-bolder mb-0">Thêm Khoản Thu</h6>
+                </div>
+                <button type="button" class="btn-close text-lg py-3 opacity-10" data-bs-dismiss="modal" aria-label="Close" style="filter: invert(1); background-image: none;">
+                    <span aria-hidden="true" class="text-white">×</span>
+                </button>
+            </div>
+
+            <form id="formIncome" asp-controller="Transaction" asp-action="CreateTransaction" method="post">
+                <input type="hidden" name="WalletId" id="walletId" value="@(Model.WalletDefault?.WalletId ?? 0)">
+                <div class="modal-body p-4">
+                    <div class="row">
+                        <div class="col-12 mb-4">
+                            <label class="form-label font-weight-bolder text-sm">Số tiền giao dịch (VNĐ)</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="material-symbols-rounded">monetization_on</i></span>
+                                <input type="number" name="Amount" class="form-control form-control-lg font-weight-bold" placeholder="0">
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-Amount"></span>
+                        </div>
+
+                        <div class="col-12 mb-4">
+                            <label class="form-label font-weight-bolder text-sm">Danh mục thu nhập</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="material-symbols-rounded">category</i></span>
+                                <select id="incomeCategorySelect" name="CategoryId" class="form-select" style="padding-left: 10px">
+                                    <option value="">Đang tải danh mục...</option>
+                                </select>
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-CategoryId"></span>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label font-weight-bolder text-sm">Ghi chú / Nguồn thu</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="material-symbols-rounded">notes</i></span>
+                                <textarea name="Note" class="form-control border-0" rows="3" placeholder="Ví dụ: Lương tháng 1..."></textarea>
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-Note"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <div class="d-flex justify-content-between w-100 align-items-center">
+                        <button type="button" class="btn btn-link text-secondary font-weight-bold mb-0 p-0" data-bs-target="#modalChoice" data-bs-toggle="modal">
+                            Quay lại
+                        </button>
+                        <button type="submit" class="btn bg-gradient-success mb-0">
+                            Lưu khoản thu
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalExpense" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-radius-xl shadow-lg border-0">
+            <div class="modal-header bg-gradient-danger p-3">
+                <div class="d-flex align-items-center">
+                    <div class="icon-shape-sm shadow-sm me-3 bg-white border-radius-md d-flex align-items-center justify-content-center" style="width:32px; height:32px;">
+                        <i class="material-symbols-rounded text-danger text-gradient">shopping_cart</i>
+                    </div>
+                    <h6 class="modal-title text-white font-weight-bolder mb-0">Thêm Khoản Chi</h6>
+                </div>
+                <button type="button" class="btn-close text-lg py-3 opacity-10" data-bs-dismiss="modal" aria-label="Close" style="filter: invert(1); background-image: none;">
+                    <span aria-hidden="true" class="text-white">×</span>
+                </button>
+            </div>
+
+            <form id="formExpense" asp-controller="Transaction" asp-action="CreateTransaction" method="post">
+                <input type="hidden" name="WalletId" id="walletId" value="@(Model.WalletDefault?.WalletId ?? 0)">
+                <div class="modal-body p-4">
+                    <div class="row">
+                        <div class="col-12 mb-4">
+                            <label class="form-label font-weight-bolder text-sm">Số tiền chi ra (VNĐ)</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-end-0"><i class="material-symbols-rounded text-danger">outbound</i></span>
+                                <input type="number" name="Amount" class="form-control form-control-lg border-start-0 ps-0 font-weight-bold" placeholder="0">
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-Amount"></span>
+                        </div>
+
+                        <div class="col-12 mb-4">
+                            <label class="form-label font-weight-bolder text-sm">Danh mục chi tiêu</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="material-symbols-rounded">category</i></span>
+                                <select id="expenseCategorySelect" name="CategoryId" class="form-select" style="padding-left: 10px">
+                                    <option value="">Đang tải danh mục...</option>
+                                </select>
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-CategoryId"></span>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label font-weight-bolder text-sm">Mục đích chi / Ghi chú</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light align-items-start pt-2 border-end-0">
+                                    <i class="material-symbols-rounded">edit_note</i>
+                                </span>
+                                <textarea name="Note" class="form-control border-start-0 ps-0" rows="3" placeholder="Ví dụ: Mua sắm, trả tiền nhà..."></textarea>
+                            </div>
+                            <span class="text-danger text-xxs error-msg" id="err-Note"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <div class="d-flex justify-content-between w-100 align-items-center">
+                        <button type="button" class="btn btn-link text-secondary font-weight-bold mb-0 p-0" data-bs-target="#modalChoice" data-bs-toggle="modal">
+                            Quay lại
+                        </button>
+                        <button type="submit" class="btn bg-gradient-danger mb-0 shadow-sm">
+                            Xác nhận chi
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalTransferWallet" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-radius-xl shadow-lg">
+            <div class="modal-header border-bottom-0">
+                <h5 class="modal-title font-weight-bolder">Chuyển tiền</h5>
+                <button type="button" class="btn-close text-dark" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <form asp-controller="Wallet" asp-action="TransferMoney" method="post">
+                <div class="modal-body pt-0">
+                    <input type="hidden" name="sentWalletId" id="sentWalletId">
+
+                    <div class="d-flex align-items-center justify-content-center flex-column mb-4 p-3 bg-light border-radius-lg">
+                        <img id="displayBankLogo" src="" style="width: 80px; height: auto;" class="mb-2">
+                        <h6 id="displayWalletName" class="mb-0 font-weight-bold"></h6>
+                        <p class="text-sm mb-0 text-secondary">Số dư khả dụng: <b id="displayBalance" class="text-dark"></b></p>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-12 mb-3">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Chuyển đến ví</label>
+                            <div class="input-group input-group-outline is-filled">
+                                <select name="receivedWalletId" id="receivedWalletId" class="form-control">
+                                    <option value="">-- Chọn ví nhận --</option>
+                                    @foreach (var item in spendingWallets)
+                                    {
+                                        <option value="@item.WalletId">@item.BankName - @item.WalletName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div id="error-received" class="text-danger text-xs mt-1" style="display:none;">Vui lòng chọn ví nhận tiền.</div>
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Số tiền muốn chuyển</label>
+                            <div class="input-group input-group-outline">
+                                <input type="number" name="amount" id="transferAmount" class="form-control" placeholder="0.00" required>
+                            </div>
+                            <div id="error-amount" class="text-danger text-xs mt-1" style="display:none;">Số tiền không hợp lệ hoặc vượt quá số dư.</div>
+                            <small class="text-muted">Đơn vị: VNĐ (Tối thiểu 1.000đ)</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-link text-secondary mb-0" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn bg-gradient-primary mb-0 shadow-primary">Xác nhận chuyển</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalAddWallet" tabindex="-1" role="dialog" aria-labelledby="modalAddWalletLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered shadow-lg" role="document">
+        <div class="modal-content border-radius-xl">
+            <div class="modal-header border-bottom-0 pb-0">
+                <div class="d-flex align-items-center">
+                    <div class="icon icon-shape bg-gradient-primary shadow-primary text-center border-radius-md me-3">
+                        <i class="fas fa-wallet opacity-10"></i>
+                    </div>
+                    <h5 class="modal-title font-weight-bolder" id="modalAddWalletLabel">Thêm Ví Mới</h5>
+                </div>
+                <button type="button" class="btn-close text-dark" data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <form asp-controller="Wallet" asp-action="CreateWallet" method="post" onsubmit="event.preventDefault(); validateAndSubmit();">
+                <div class="modal-body pt-4">
+                    <div class="row g-3">
+                     
+                        <div class="col-md-12">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Tên ví</label>
+                            <div class="input-group input-group-outline">
+                                <input type="text" name="WalletName" class="form-control" placeholder="Ví dụ: Techcombank Cá Nhân" required>
+                            </div>
+                            <span id="error-WalletName" class="text-danger text-xxs font-weight-bold"></span>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Ngân hàng liên kết</label>
+                            <div class="input-group input-group-outline is-filled align-items-center">
+                                <div class="ps-2">
+                                    <img id="selectedBankLogo"
+                                         src=""
+                                         alt="logo"
+                                         style="width: 100px; height: auto; object-fit: contain; display: none; border-radius: 4px;">
+                                </div>
+
+                                <select name="BankId" id="bankSelect" class="form-control border-0" onchange="updateBankLogo()">
+                                    <option value="" data-logo="">-- Chọn ngân hàng --</option>
+                                    @foreach (var bank in Model.Banks)
+                                    {
+                                        <option value="@bank.Id" data-logo="@bank.Logo">@bank.ShortName</option>
+                                    }
+                                </select>
+                            </div>
+                            <span id="error-Bank" class="text-danger text-xxs font-weight-bold"></span>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Loại ví</label>
+                            <div class="input-group input-group-outline is-filled">
+                                <select name="WalletType" class="form-control">
+                                    <option value="Spendable">Chi tiêu (Spendable)</option>
+                                    <option value="Savings">Tiết kiệm (Savings)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Số thẻ</label>
+                            <div class="input-group input-group-outline">
+                                <input type="text" name="CardNumber" class="form-control">
+                            </div>
+                            <span id="error-CardNumber" class="text-danger text-xxs font-weight-bold"></span>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label text-xs font-weight-bold text-uppercase">Tên chủ thẻ</label>
+                            <div class="input-group input-group-outline">
+                                <input type="text" name="CardHolderName" class="form-control">
+                            </div>
+                            <span id="error-CardHolderName" class="text-danger text-xxs font-weight-bold"></span>
+                        </div>
+
+                        <div class="col-md-12 mt-3">
+                            <div class="form-check form-switch d-flex align-items-center mb-0">
+                                <input class="form-check-input" type="checkbox" name="IsDefault" value="true" id="isDefaultCheck">
+                                <label class="form-check-label mb-0 ms-3 text-sm" for="isDefaultCheck">Đặt làm ví mặc định</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-link text-secondary mb-0" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" onclick="validateAndSubmit()" class="btn bg-gradient-primary mb-0">Lưu ví ngay</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<input type="hidden" id="tempSuccess" value="@TempData["SuccessMessage"]" />
+<input type="hidden" id="tempError" value="@TempData["ErrorMessage"]" />
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="~/js/billing.js" asp-append-version="true"></script>
+}
